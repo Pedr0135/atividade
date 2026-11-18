@@ -1,0 +1,141 @@
+{
+  "app": {
+    "name": "FuturoVest",
+    "tagline": "Gestão Financeira Inteligente"
+  },
+  "nav": {
+    "dashboard": "Painel",
+    "ecommerce": "E-commerce",
+    "products": "Produtos",
+    "orders": "Pedidos",
+    "customers": "Clientes",
+    "payroll": "Folha de Pagamento",
+    "employees": "Funcionários",
+    "reports": "Relatórios",
+    "settings": "Configurações",
+    "logout": "Sair"
+  },
+  "auth": {
+    "login": "Entrar",
+    "register": "Cadastrar",
+    "logout": "Sair",
+    "email": "E-mail",
+    "password": "Senha",
+    "confirmPassword": "Confirmar Senha",
+    "name": "Nome completo",
+    "forgotPassword": "Esqueceu a senha?",
+    "noAccount": "Não tem conta?",
+    "hasAccount": "Já tem conta?",
+    "loginTitle": "Bem-vindo de volta",
+    "registerTitle": "Criar conta",
+    "loginSubtitle": "Acesse sua plataforma FuturoVest",
+    "errors": {
+      "invalidEmail": "E-mail inválido",
+      "weakPassword": "Senha muito fraca (mínimo 6 caracteres)",
+      "passwordMismatch": "As senhas não coincidem",
+      "userNotFound": "Usuário não encontrado",
+      "wrongPassword": "Senha incorreta",
+      "emailInUse": "E-mail já cadastrado"
+    }
+  },
+  "dashboard": {
+    "title": "Painel Geral",
+    "welcome": "Bem-vindo,",
+    "kpi": {
+      "revenue": "Receita Total",
+      "orders": "Pedidos",
+      "customers": "Clientes",
+      "employees": "Funcionários"
+    },
+    "charts": {
+      "salesOverview": "Visão de Vendas",
+      "expenseBreakdown": "Distribuição de Despesas",
+      "recentActivity": "Atividade Recente"
+    }
+  },
+  "ecommerce": {
+    "products": {
+      "title": "Produtos",
+      "add": "Adicionar Produto",
+      "edit": "Editar Produto",
+      "delete": "Excluir Produto",
+      "name": "Nome",
+      "price": "Preço",
+      "stock": "Estoque",
+      "category": "Categoria",
+      "description": "Descrição",
+      "confirmDelete": "Tem certeza que deseja excluir este produto?"
+    },
+    "orders": {
+      "title": "Pedidos",
+      "id": "Nº Pedido",
+      "customer": "Cliente",
+      "total": "Total",
+      "status": "Status",
+      "date": "Data",
+      "statuses": {
+        "pending": "Pendente",
+        "processing": "Processando",
+        "shipped": "Enviado",
+        "delivered": "Entregue",
+        "cancelled": "Cancelado"
+      }
+    },
+    "customers": {
+      "title": "Clientes",
+      "add": "Adicionar Cliente",
+      "name": "Nome",
+      "email": "E-mail",
+      "phone": "Telefone",
+      "address": "Endereço",
+      "zipCode": "CEP",
+      "searchZip": "Buscar CEP"
+    }
+  },
+  "payroll": {
+    "title": "Folha de Pagamento",
+    "employee": "Funcionário",
+    "salary": "Salário",
+    "department": "Departamento",
+    "position": "Cargo",
+    "admissionDate": "Admissão",
+    "status": "Status",
+    "lastUpdate": "Última atualização",
+    "realtimeUpdates": "Atualizações em tempo real",
+    "history": "Histórico de Alterações",
+    "statuses": {
+      "active": "Ativo",
+      "inactive": "Inativo",
+      "onLeave": "Afastado"
+    }
+  },
+  "common": {
+    "save": "Salvar",
+    "cancel": "Cancelar",
+    "delete": "Excluir",
+    "edit": "Editar",
+    "add": "Adicionar",
+    "search": "Buscar",
+    "filter": "Filtrar",
+    "loading": "Carregando...",
+    "noData": "Nenhum dado encontrado",
+    "confirm": "Confirmar",
+    "back": "Voltar",
+    "next": "Próximo",
+    "close": "Fechar",
+    "actions": "Ações",
+    "total": "Total",
+    "of": "de",
+    "page": "Página",
+    "darkMode": "Modo Escuro",
+    "lightMode": "Modo Claro",
+    "language": "Idioma",
+    "currency": "R$"
+  },
+  "errors": {
+    "generic": "Algo deu errado. Tente novamente.",
+    "notFound": "Página não encontrada",
+    "unauthorized": "Acesso não autorizado",
+    "networkError": "Erro de conexão"
+  }
+}

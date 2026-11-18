@@ -1,0 +1,141 @@
+{
+  "app": {
+    "name": "FuturoVest",
+    "tagline": "Gestión Financiera Inteligente"
+  },
+  "nav": {
+    "dashboard": "Panel",
+    "ecommerce": "E-commerce",
+    "products": "Productos",
+    "orders": "Pedidos",
+    "customers": "Clientes",
+    "payroll": "Nómina",
+    "employees": "Empleados",
+    "reports": "Informes",
+    "settings": "Configuración",
+    "logout": "Salir"
+  },
+  "auth": {
+    "login": "Iniciar Sesión",
+    "register": "Registrarse",
+    "logout": "Cerrar Sesión",
+    "email": "Correo electrónico",
+    "password": "Contraseña",
+    "confirmPassword": "Confirmar Contraseña",
+    "name": "Nombre completo",
+    "forgotPassword": "¿Olvidaste tu contraseña?",
+    "noAccount": "¿No tienes cuenta?",
+    "hasAccount": "¿Ya tienes cuenta?",
+    "loginTitle": "Bienvenido de nuevo",
+    "registerTitle": "Crear cuenta",
+    "loginSubtitle": "Accede a tu plataforma FuturoVest",
+    "errors": {
+      "invalidEmail": "Correo inválido",
+      "weakPassword": "Contraseña muy débil (mínimo 6 caracteres)",
+      "passwordMismatch": "Las contraseñas no coinciden",
+      "userNotFound": "Usuario no encontrado",
+      "wrongPassword": "Contraseña incorrecta",
+      "emailInUse": "Correo ya registrado"
+    }
+  },
+  "dashboard": {
+    "title": "Panel General",
+    "welcome": "Bienvenido,",
+    "kpi": {
+      "revenue": "Ingresos Totales",
+      "orders": "Pedidos",
+      "customers": "Clientes",
+      "employees": "Empleados"
+    },
+    "charts": {
+      "salesOverview": "Resumen de Ventas",
+      "expenseBreakdown": "Distribución de Gastos",
+      "recentActivity": "Actividad Reciente"
+    }
+  },
+  "ecommerce": {
+    "products": {
+      "title": "Productos",
+      "add": "Agregar Producto",
+      "edit": "Editar Producto",
+      "delete": "Eliminar Producto",
+      "name": "Nombre",
+      "price": "Precio",
+      "stock": "Stock",
+      "category": "Categoría",
+      "description": "Descripción",
+      "confirmDelete": "¿Estás seguro de que deseas eliminar este producto?"
+    },
+    "orders": {
+      "title": "Pedidos",
+      "id": "Nº Pedido",
+      "customer": "Cliente",
+      "total": "Total",
+      "status": "Estado",
+      "date": "Fecha",
+      "statuses": {
+        "pending": "Pendiente",
+        "processing": "Procesando",
+        "shipped": "Enviado",
+        "delivered": "Entregado",
+        "cancelled": "Cancelado"
+      }
+    },
+    "customers": {
+      "title": "Clientes",
+      "add": "Agregar Cliente",
+      "name": "Nombre",
+      "email": "Correo",
+      "phone": "Teléfono",
+      "address": "Dirección",
+      "zipCode": "Código Postal",
+      "searchZip": "Buscar CP"
+    }
+  },
+  "payroll": {
+    "title": "Nómina",
+    "employee": "Empleado",
+    "salary": "Salario",
+    "department": "Departamento",
+    "position": "Cargo",
+    "admissionDate": "Fecha de Ingreso",
+    "status": "Estado",
+    "lastUpdate": "Última actualización",
+    "realtimeUpdates": "Actualizaciones en tiempo real",
+    "history": "Historial de Cambios",
+    "statuses": {
+      "active": "Activo",
+      "inactive": "Inactivo",
+      "onLeave": "De baja"
+    }
+  },
+  "common": {
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "delete": "Eliminar",
+    "edit": "Editar",
+    "add": "Agregar",
+    "search": "Buscar",
+    "filter": "Filtrar",
+    "loading": "Cargando...",
+    "noData": "No se encontraron datos",
+    "confirm": "Confirmar",
+    "back": "Volver",
+    "next": "Siguiente",
+    "close": "Cerrar",
+    "actions": "Acciones",
+    "total": "Total",
+    "of": "de",
+    "page": "Página",
+    "darkMode": "Modo Oscuro",
+    "lightMode": "Modo Claro",
+    "language": "Idioma",
+    "currency": "$"
+  },
+  "errors": {
+    "generic": "Algo salió mal. Inténtalo de nuevo.",
+    "notFound": "Página no encontrada",
+    "unauthorized": "Acceso no autorizado",
+    "networkError": "Error de conexión"
+  }
+}

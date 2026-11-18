@@ -1,0 +1,141 @@
+{
+  "app": {
+    "name": "FuturoVest",
+    "tagline": "Smart Financial Management"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "ecommerce": "E-commerce",
+    "products": "Products",
+    "orders": "Orders",
+    "customers": "Customers",
+    "payroll": "Payroll",
+    "employees": "Employees",
+    "reports": "Reports",
+    "settings": "Settings",
+    "logout": "Logout"
+  },
+  "auth": {
+    "login": "Sign In",
+    "register": "Sign Up",
+    "logout": "Sign Out",
+    "email": "Email",
+    "password": "Password",
+    "confirmPassword": "Confirm Password",
+    "name": "Full Name",
+    "forgotPassword": "Forgot password?",
+    "noAccount": "Don't have an account?",
+    "hasAccount": "Already have an account?",
+    "loginTitle": "Welcome back",
+    "registerTitle": "Create account",
+    "loginSubtitle": "Access your FuturoVest platform",
+    "errors": {
+      "invalidEmail": "Invalid email",
+      "weakPassword": "Password too weak (minimum 6 characters)",
+      "passwordMismatch": "Passwords do not match",
+      "userNotFound": "User not found",
+      "wrongPassword": "Wrong password",
+      "emailInUse": "Email already in use"
+    }
+  },
+  "dashboard": {
+    "title": "Overview",
+    "welcome": "Welcome,",
+    "kpi": {
+      "revenue": "Total Revenue",
+      "orders": "Orders",
+      "customers": "Customers",
+      "employees": "Employees"
+    },
+    "charts": {
+      "salesOverview": "Sales Overview",
+      "expenseBreakdown": "Expense Breakdown",
+      "recentActivity": "Recent Activity"
+    }
+  },
+  "ecommerce": {
+    "products": {
+      "title": "Products",
+      "add": "Add Product",
+      "edit": "Edit Product",
+      "delete": "Delete Product",
+      "name": "Name",
+      "price": "Price",
+      "stock": "Stock",
+      "category": "Category",
+      "description": "Description",
+      "confirmDelete": "Are you sure you want to delete this product?"
+    },
+    "orders": {
+      "title": "Orders",
+      "id": "Order #",
+      "customer": "Customer",
+      "total": "Total",
+      "status": "Status",
+      "date": "Date",
+      "statuses": {
+        "pending": "Pending",
+        "processing": "Processing",
+        "shipped": "Shipped",
+        "delivered": "Delivered",
+        "cancelled": "Cancelled"
+      }
+    },
+    "customers": {
+      "title": "Customers",
+      "add": "Add Customer",
+      "name": "Name",
+      "email": "Email",
+      "phone": "Phone",
+      "address": "Address",
+      "zipCode": "ZIP Code",
+      "searchZip": "Search ZIP"
+    }
+  },
+  "payroll": {
+    "title": "Payroll",
+    "employee": "Employee",
+    "salary": "Salary",
+    "department": "Department",
+    "position": "Position",
+    "admissionDate": "Admission Date",
+    "status": "Status",
+    "lastUpdate": "Last Update",
+    "realtimeUpdates": "Real-time Updates",
+    "history": "Change History",
+    "statuses": {
+      "active": "Active",
+      "inactive": "Inactive",
+      "onLeave": "On Leave"
+    }
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "add": "Add",
+    "search": "Search",
+    "filter": "Filter",
+    "loading": "Loading...",
+    "noData": "No data found",
+    "confirm": "Confirm",
+    "back": "Back",
+    "next": "Next",
+    "close": "Close",
+    "actions": "Actions",
+    "total": "Total",
+    "of": "of",
+    "page": "Page",
+    "darkMode": "Dark Mode",
+    "lightMode": "Light Mode",
+    "language": "Language",
+    "currency": "$"
+  },
+  "errors": {
+    "generic": "Something went wrong. Please try again.",
+    "notFound": "Page not found",
+    "unauthorized": "Unauthorized access",
+    "networkError": "Network error"
+  }
+}

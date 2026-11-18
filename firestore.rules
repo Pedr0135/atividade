@@ -1,0 +1,43 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownsProfile(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    function validProfile(userId) {
+      return request.resource.data.keys().hasAll([
+          'uid', 'name', 'email', 'age', 'cpf', 'cnpj', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'email', 'age', 'cpf', 'cnpj', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.name is string
+        && request.resource.data.age is int
+        && request.resource.data.age >= 1
+        && request.resource.data.age <= 120
+        && request.resource.data.cpf.matches('^[0-9]{11}$')
+        && request.resource.data.cnpj.matches('^[A-Z0-9]{12}[0-9]{2}$')
+        && !exists(/databases/$(database)/documents/bannedCompanies/$(request.resource.data.cnpj))
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if ownsProfile(userId);
+      allow list: if false;
+      allow create, update: if ownsProfile(userId) && validProfile(userId);
+      allow delete: if false;
+    }
+
+    match /bannedCompanies/{cnpj} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
