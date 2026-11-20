@@ -111,7 +111,7 @@ const HomeLink = styled(Link)`
 export default function LoginPage({ adminMode = false }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { login, logout } = useAuthContext();
+  const { login, logout, refreshAuth } = useAuthContext();
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -134,25 +134,21 @@ export default function LoginPage({ adminMode = false }) {
     const result = await login(form.email, form.password);
 
     if (result?.error) {
-      setError(result.error.message || 'Não foi possível autenticar. Confira as credenciais e a configuração do Firebase.');
+      setError(result.error.message || 'Não foi possível autenticar. Confira o e-mail e a senha.');
       setLoading(false);
       return;
     }
 
+    await refreshAuth();
+
     if (adminMode) {
-      try {
-        const tokenResult = await result.user.getIdTokenResult(true);
-        if (tokenResult.claims.admin !== true) {
-          await logout();
-          setError('Esta conta não possui acesso administrativo.');
-          setLoading(false);
-          return;
-        }
-        navigate('/admin');
-      } catch {
+      if (result.user?.role !== 'admin') {
         await logout();
-        setError('Não foi possível confirmar a permissão administrativa.');
+        setError('Esta conta não possui acesso administrativo.');
+        setLoading(false);
+        return;
       }
+      navigate('/admin');
     } else {
       navigate('/dashboard');
     }

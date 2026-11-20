@@ -1,13 +1,13 @@
-import { useState, useEffect } from 'react';
-import { logoutUser, onAuthChange } from '../services/auth.service';
+import { useState, useEffect, useCallback } from 'react';
+import { onAuthChange } from '../services/auth.service';
 import { normalizeRole, ROLES } from '../config/roles';
 
 /**
- * useAuth — Observa o estado de autenticação Firebase em tempo real
+ * useAuth — Observa o estado da sessão local no SQLite
  *
- * - loading: true enquanto Firebase verifica a sessão inicial
+ * - loading: true enquanto o servidor verifica a sessão inicial
  * - user: objeto do usuário autenticado ou null
- * - role: papel carregado de custom claims confiáveis do Firebase
+ * - role: papel enviado pela API local
  *
  * @returns {{ user, role, loading }}
  *
@@ -19,39 +19,39 @@ import { normalizeRole, ROLES } from '../config/roles';
 export function useAuth() {
   const [user,    setUser]    = useState(null);
   const [role,    setRole]    = useState(ROLES.vendedor);
-  const [loading, setLoading] = useState(true); // true até Firebase responder
+  const [loading, setLoading] = useState(true); // true até a API responder
+
+  const refreshAuth = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await fetch('/api/auth/me', { credentials: 'include' });
+      const payload = await response.ok ? await response.json() : { user: null };
+      const localUser = payload.user || null;
+      setUser(localUser);
+      setRole(normalizeRole(localUser?.role || ROLES.vendedor));
+    } catch {
+      setUser(null);
+      setRole(ROLES.vendedor);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
-    const unsubscribe = onAuthChange((firebaseUser) => {
+    const unsubscribe = onAuthChange((localUser) => {
       if (!active) return;
-      setUser(firebaseUser);
+      setUser(localUser);
 
-      if (!firebaseUser) {
+      if (!localUser) {
         setRole(ROLES.vendedor);
         setLoading(false);
         return;
       }
 
       setLoading(true);
-      firebaseUser.reload()
-        .then(() => firebaseUser.getIdTokenResult(true))
-        .then(({ claims }) => {
-          if (!active) return;
-          setRole(claims.admin === true
-            ? ROLES.admin
-            : normalizeRole(claims.role || ROLES.vendedor));
-        })
-        .catch((error) => {
-          if (error.code === 'auth/user-disabled') {
-            logoutUser();
-            return;
-          }
-          if (active) setRole(ROLES.vendedor);
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
+      setRole(normalizeRole(localUser.role || ROLES.vendedor));
+      setLoading(false);
     });
 
     return () => {
@@ -60,5 +60,5 @@ export function useAuth() {
     };
   }, []);
 
-  return { user, role, loading };
+  return { user, role, loading, refreshAuth };
 }

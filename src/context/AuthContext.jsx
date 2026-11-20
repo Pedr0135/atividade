@@ -11,7 +11,7 @@ const AuthContext = createContext(null);
  * Envolve a aplicação em main.jsx (dentro de AppProvider)
  */
 export function AuthProvider({ children }) {
-  const { user, role, loading } = useAuth();
+  const { user, role, loading, refreshAuth } = useAuth();
 
   const hasAccess = (requiredRole) => hasRoleAccess(role, requiredRole);
 
@@ -20,6 +20,7 @@ export function AuthProvider({ children }) {
       user,
       loading,
       role,
+      refreshAuth,
       hasAccess,
       login: (email, password) => loginUser(email, password),
       register: (profile) => registerUser(profile),

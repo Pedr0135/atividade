@@ -284,10 +284,11 @@ export default function AdminPage() {
                       {registration.cnpj ? (
                         <ActionButton
                           type="button"
+                          $danger={registration.banned ? false : true}
                           disabled={Boolean(busyCnpj)}
                           onClick={() => runAction(registration, registration.banned ? 'unban' : 'ban')}
                         >
-                          {registration.banned ? 'Desbanir CNPJ' : 'Banir CNPJ'}
+                          {registration.banned ? 'Ativar CNPJ' : 'Inativar CNPJ'}
                         </ActionButton>
                       ) : (
                         <MissingProfile>Sem CNPJ para ação empresarial</MissingProfile>

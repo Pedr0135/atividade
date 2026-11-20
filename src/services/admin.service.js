@@ -1,16 +1,19 @@
-import { getFunctions, httpsCallable } from 'firebase/functions';
-import app from './firebase';
-
-const functions = getFunctions(app, 'us-central1');
-
-async function callAdminFunction(name, payload = {}) {
-  const callable = httpsCallable(functions, name);
-  const result = await callable(payload);
-  return result.data;
+async function adminRequest(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.message || 'Não foi possível concluir a ação administrativa.');
+  return payload;
 }
 
-export const listRegistrations = () => callAdminFunction('listRegistrations');
-export const banCompany = (cnpj) => callAdminFunction('banCompany', { cnpj });
-export const unbanCompany = (cnpj) => callAdminFunction('unbanCompany', { cnpj });
-export const deleteCompanyRegistrations = (cnpj) => callAdminFunction('deleteCompanyRegistrations', { cnpj });
-export const deleteRegistration = (uid) => callAdminFunction('deleteRegistration', { uid });
+export const listRegistrations = () => adminRequest('/api/admin/registrations');
+export const banCompany = (cnpj) => adminRequest(`/api/admin/companies/${encodeURIComponent(cnpj)}/ban`, { method: 'POST', body: '{}' });
+export const unbanCompany = (cnpj) => adminRequest(`/api/admin/companies/${encodeURIComponent(cnpj)}/unban`, { method: 'POST', body: '{}' });
+export const deleteCompanyRegistrations = (cnpj) => adminRequest(`/api/admin/companies/${encodeURIComponent(cnpj)}/registrations`, { method: 'DELETE' });
+export const deleteRegistration = (uid) => adminRequest(`/api/admin/registrations/${encodeURIComponent(uid)}`, { method: 'DELETE' });

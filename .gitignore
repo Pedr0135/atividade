@@ -9,6 +9,13 @@ dist-ssr/
 .env
 .env.local
 .env.production
+.firebase.env
+firebase/.env
+
+# Banco local SQLite e arquivos temporários
+server/data/
+server/*.sqlite
+server/*.sqlite-*
 
 # Logs
 *.log

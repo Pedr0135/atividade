@@ -13,9 +13,22 @@ Aplicação React + Vite para painel financeiro, e-commerce, folha de pagamento 
 
 ## Scripts
 - `npm install`
-- `npm run dev`
+- `npm run dev` — inicia a API SQLite local e o Vite juntos
+- `npm run api` — inicia somente a API local
+- `npm run admin:grant email@exemplo.com` — promove uma conta local já cadastrada
 - `npm run build`
 - `npm run lint`
+
+## Banco e autenticação local
+
+O projeto usa SQLite persistente em `server/data/futurovest.sqlite` e sessões por cookie HttpOnly. Senhas são armazenadas com hash `scrypt`, não em texto puro.
+
+1. Execute `npm run dev`.
+2. Crie uma conta em `/register`.
+3. Promova o cadastro em outro terminal com `npm run admin:grant email@exemplo.com`.
+4. Saia e entre novamente para abrir `/admin/login` e acessar `/admin`.
+
+A integração Firebase anterior ficou isolada em `firebase/`; o código ativo não depende dela nem das variáveis `VITE_FIREBASE_*`.
 
 ## Deploy na Vercel
 

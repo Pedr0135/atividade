@@ -101,7 +101,7 @@ const HomeLink = styled(Link)`
 
 export default function RegisterPage() {
   const navigate = useNavigate();
-  const { register } = useAuthContext();
+  const { register, refreshAuth } = useAuthContext();
   const [form, setForm] = useState({ name: '', email: '', password: '', age: '', cpf: '', cnpj: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -147,6 +147,7 @@ export default function RegisterPage() {
       return;
     }
 
+    await refreshAuth();
     navigate('/dashboard');
   };
 

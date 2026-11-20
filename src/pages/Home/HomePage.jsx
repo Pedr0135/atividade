@@ -29,7 +29,7 @@ const highlights = [
     number: '02',
     status: 'Salvamento local',
     title: 'Atualização dos dados',
-    text: 'Hoje, as alterações da folha ficam salvas no navegador utilizado. A sincronização com um banco remoto, como o Firestore, ainda precisa ser integrada e configurada.',
+    text: 'Hoje, a folha usa o armazenamento local da aplicação. O novo banco SQLite mantém os cadastros da ferramenta em persistência própria no servidor.',
   },
   {
     number: '03',

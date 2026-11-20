@@ -1,21 +1,24 @@
-// ─── Auth Service ─────────────────────────────────────────────────────────────
-// Camada de serviço isolada — a UI nunca chama Firebase Auth diretamente
-// Todos os erros são normalizados para mensagens de i18n keys
+// ─── Auth Service — Backend local SQLite ────────────────────────────────────
+// Mantém a interface usada pela UI independente do banco de autenticação.
 
-import {
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signOut,
-  deleteUser,
-  updateProfile,
-  sendPasswordResetEmail,
-  onAuthStateChanged,
-} from 'firebase/auth';
-import { auth, isFirebaseConfigured } from './firebase';
-import { setDocument } from './firestore.service';
-import { digitsOnly, normalizeCNPJ } from '../utils/brazilianDocuments';
+async function requestAuth(path, options = {}) {
+  const response = await fetch(`/api/auth${path}`, {
+    ...options,
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+  });
+  const payload = await response.json().catch(() => ({}));
 
-// Mapeia códigos de erro Firebase → chaves i18n
+  if (!response.ok) {
+    return { error: { code: payload.error, message: payload.message } };
+  }
+  return payload;
+}
+
+// Mapeia códigos de erro locais para mensagens da interface
 const ERROR_MAP = {
   'auth/user-not-found':       'auth.errors.userNotFound',
   'auth/wrong-password':       'auth.errors.wrongPassword',
@@ -26,38 +29,28 @@ const ERROR_MAP = {
   'auth/network-request-failed': 'errors.networkError',
 };
 
-// Normaliza erro Firebase em objeto padronizado
+// Normaliza erro do backend local em objeto padronizado
 function normalizeError(error) {
   const key = ERROR_MAP[error.code] || 'errors.generic';
   const messages = {
-    'auth/user-not-found': 'Conta não encontrada. Crie uma conta no Firebase ou confira o e-mail.',
-    'auth/wrong-password': 'Senha incorreta. Confira a senha e tente novamente.',
-    'auth/invalid-credential': 'E-mail ou senha incorretos, ou esta conta ainda não foi criada no Firebase.',
-    'auth/email-already-in-use': 'Este e-mail já possui uma conta. Faça login.',
-    'auth/weak-password': 'A senha deve ter pelo menos 6 caracteres.',
-    'auth/user-disabled': 'Esta conta está desativada. Fale com a administração.',
-    'auth/too-many-requests': 'Muitas tentativas. Aguarde um pouco e tente novamente.',
-    'auth/network-request-failed': 'Falha de conexão com o Firebase. Verifique a internet e tente novamente.',
-    'auth/operation-not-allowed': 'O login por e-mail e senha não está habilitado no Firebase.',
-    'auth/invalid-api-key': 'O Firebase não está configurado com credenciais válidas neste ambiente.',
-    'auth/configuration-not-found': 'A configuração de autenticação Firebase não foi encontrada.',
-    'auth/unauthorized-domain': 'Este domínio não está autorizado no Firebase Authentication. Adicione localhost aos domínios permitidos.',
-    'permission-denied': 'O Firestore recusou salvar o perfil. Publique as regras de segurança do projeto.',
-    unavailable: 'Sem conexão com o Firebase. Verifique sua internet e tente novamente.',
+    'invalid-credentials': 'E-mail ou senha incorretos.',
+    'account-disabled': 'Esta conta está desativada. Fale com a administração.',
+    'email-already-in-use': 'Este e-mail já possui uma conta. Faça login.',
+    'weak-password': 'A senha deve ter pelo menos 6 caracteres.',
+    'missing-fields': 'Preencha todos os campos para criar sua conta.',
+    'invalid-email': 'Informe um endereço de e-mail válido.',
+    'invalid-age': 'Informe uma idade válida entre 1 e 120 anos.',
+    'invalid-cpf-format': 'Informe o CPF com 11 números.',
+    'invalid-cnpj-format': 'Informe o CNPJ no formato válido.',
+    'company-banned': 'Este CNPJ está bloqueado para novos cadastros.',
+    'unauthenticated': 'Faça login para continuar.',
   };
   return {
     code: error.code,
     messageKey: key,
     message: messages[error.code]
-      || `Não foi possível concluir a operação${error.code ? ` (código: ${error.code})` : ''}. Verifique a configuração Firebase e tente novamente.`,
-  };
-}
-
-function firebaseSetupError() {
-  return {
-    code: 'firebase/not-configured',
-    messageKey: 'errors.generic',
-    message: 'Firebase ainda não está configurado neste projeto. Preencha as seis variáveis VITE_FIREBASE_* no arquivo .env, habilite e-mail/senha no Authentication e reinicie o servidor.',
+      || error.message
+      || 'Não foi possível concluir a operação. Tente novamente.',
   };
 }
 
@@ -69,42 +62,12 @@ function firebaseSetupError() {
  * @returns {Promise<{user}|{error}>}
  */
 export async function registerUser(profile) {
-  if (!isFirebaseConfigured) return { error: firebaseSetupError() };
-
-  let user;
-
   try {
-    const credential = await createUserWithEmailAndPassword(auth, profile.email, profile.password);
-    user = credential.user;
-    await updateProfile(user, { displayName: profile.name });
-
-    const profileResult = await setDocument('users', user.uid, {
-      uid: user.uid,
-      name: profile.name,
-      email: user.email,
-      age: Number(profile.age),
-      cpf: digitsOnly(profile.cpf),
-      cnpj: normalizeCNPJ(profile.cnpj),
+    return await requestAuth('/register', {
+      method: 'POST',
+      body: JSON.stringify(profile),
     });
-
-    if (profileResult.error) {
-      try {
-        await deleteUser(user);
-      } catch {
-        await signOut(auth).catch(() => {});
-      }
-      return { error: normalizeError(profileResult.error) };
-    }
-
-    return { user };
   } catch (err) {
-    if (user) {
-      try {
-        await deleteUser(user);
-      } catch {
-        await signOut(auth).catch(() => {});
-      }
-    }
     return { error: normalizeError(err) };
   }
 }
@@ -116,11 +79,11 @@ export async function registerUser(profile) {
  * @returns {Promise<{user}|{error}>}
  */
 export async function loginUser(email, password) {
-  if (!isFirebaseConfigured) return { error: firebaseSetupError() };
-
   try {
-    const { user } = await signInWithEmailAndPassword(auth, email, password);
-    return { user };
+    return await requestAuth('/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
   } catch (err) {
     return { error: normalizeError(err) };
   }
@@ -132,7 +95,7 @@ export async function loginUser(email, password) {
  */
 export async function logoutUser() {
   try {
-    await signOut(auth);
+    await requestAuth('/logout', { method: 'POST', body: '{}' });
     return { success: true };
   } catch (err) {
     return { error: normalizeError(err) };
@@ -145,12 +108,12 @@ export async function logoutUser() {
  * @returns {Promise<{success}|{error}>}
  */
 export async function resetPassword(email) {
-  try {
-    await sendPasswordResetEmail(auth, email);
-    return { success: true };
-  } catch (err) {
-    return { error: normalizeError(err) };
-  }
+  return {
+    error: {
+      code: 'reset-password-not-configured',
+      message: `A redefinição de senha local não está disponível nesta versão. Conta: ${email}`,
+    },
+  };
 }
 
 /**
@@ -160,5 +123,17 @@ export async function resetPassword(email) {
  * @returns {function} unsubscribe
  */
 export function onAuthChange(callback) {
-  return onAuthStateChanged(auth, callback);
+  let active = true;
+
+  requestAuth('/me', { method: 'GET', headers: {} })
+    .then((payload) => {
+      if (active) callback(payload.user || null);
+    })
+    .catch(() => {
+      if (active) callback(null);
+    });
+
+  return () => {
+    active = false;
+  };
 }
