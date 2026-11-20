@@ -170,7 +170,7 @@ export default function LoginPage({ adminMode = false }) {
 
           <Field>
             Senha
-            <Input type="password" name="password" value={form.password} onChange={handleChange} placeholder="••••••••" />
+            <Input type="password" name="password" autoComplete="current-password" maxLength={128} value={form.password} onChange={handleChange} placeholder="Sua senha" />
           </Field>
 
           {error && <ErrorText>{error}</ErrorText>}

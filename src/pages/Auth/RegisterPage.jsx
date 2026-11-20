@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { useAuthContext } from '../../context/AuthContext';
-import { digitsOnly, normalizeCNPJ } from '../../utils/brazilianDocuments';
+import { digitsOnly, isValidCPF, isValidCNPJ, normalizeCNPJ } from '../../utils/brazilianDocuments';
 
 const Page = styled.main`
   min-height: 100vh;
@@ -121,13 +121,37 @@ export default function RegisterPage() {
     }
 
     const age = Number(form.age);
-    if (!Number.isInteger(age) || age < 1 || age > 120) {
-      setError('Informe uma idade válida entre 1 e 120 anos.');
+    if (!Number.isInteger(age) || age < 18 || age > 120) {
+      setError('Informe uma idade válida entre 18 e 120 anos.');
       return;
     }
 
-    if (form.password.length < 6) {
-      setError('A senha deve ter pelo menos 6 caracteres.');
+    if (form.name.trim().length < 2 || form.name.trim().length > 100) {
+      setError('O nome deve ter entre 2 e 100 caracteres.');
+      return;
+    }
+
+    if (form.email.trim().length > 254) {
+      setError('O e-mail excede o tamanho permitido.');
+      return;
+    }
+
+    if (!isValidCPF(form.cpf)) {
+      setError('Informe um CPF válido.');
+      return;
+    }
+
+    if (!isValidCNPJ(form.cnpj)) {
+      setError('Informe um CNPJ válido.');
+      return;
+    }
+
+    if (form.password.length < 12 || form.password.length > 128
+      || !/[a-z]/.test(form.password)
+      || !/[A-Z]/.test(form.password)
+      || !/\d/.test(form.password)
+      || !/[^A-Za-z0-9]/.test(form.password)) {
+      setError('Use 12 caracteres com maiúscula, minúscula, número e símbolo.');
       return;
     }
 
@@ -169,12 +193,12 @@ export default function RegisterPage() {
 
           <Field>
             Senha
-            <Input type="password" name="password" autoComplete="new-password" value={form.password} onChange={handleChange} placeholder="Mínimo de 6 caracteres" />
+            <Input type="password" name="password" autoComplete="new-password" minLength={12} maxLength={128} value={form.password} onChange={handleChange} placeholder="12 caracteres, maiúscula, número e símbolo" />
           </Field>
 
           <Field>
             Idade
-            <Input type="number" name="age" min="1" max="120" step="1" value={form.age} onChange={handleChange} placeholder="Sua idade" />
+            <Input type="number" name="age" min="18" max="120" step="1" value={form.age} onChange={handleChange} placeholder="Sua idade" />
           </Field>
 
           <Field>

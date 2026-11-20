@@ -11,8 +11,11 @@ const serverDirectory = dirname(fileURLToPath(import.meta.url));
 const databasePath = process.env.FUTUROVEST_DB_PATH
   ? resolve(process.env.FUTUROVEST_DB_PATH)
   : resolve(serverDirectory, 'data', 'futurovest.sqlite');
-const sessionLifetime = 30 * 24 * 60 * 60 * 1000;
-const maxRequestBytes = 64 * 1024;
+const sessionLifetime = 8 * 60 * 60 * 1000;
+const maxRequestBytes = 32 * 1024;
+const loginAttempts = new Map();
+const loginWindowMs = 15 * 60 * 1000;
+const loginMaxAttempts = 5;
 
 mkdirSync(dirname(databasePath), { recursive: true });
 const db = new DatabaseSync(databasePath);
@@ -50,6 +53,8 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id);
 `);
 
+db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+
 class ApiError extends Error {
   constructor(status, code, message) {
     super(message);
@@ -62,6 +67,10 @@ function sendJson(response, status, payload, headers = {}) {
   response.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
     ...headers,
   });
   response.end(JSON.stringify(payload));
@@ -98,6 +107,93 @@ function digitsOnly(value) {
 
 function normalizeCNPJ(value) {
   return String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function isValidCPF(value) {
+  const cpf = digitsOnly(value);
+  if (cpf.length !== 11 || /^([0-9])\1+$/.test(cpf)) return false;
+  const digit = (length) => {
+    const sum = cpf.slice(0, length).split('').reduce((total, char, index) =>
+      total + Number(char) * (length + 1 - index), 0);
+    const remainder = (sum * 10) % 11;
+    return remainder === 10 ? 0 : remainder;
+  };
+  return digit(9) === Number(cpf[9]) && digit(10) === Number(cpf[10]);
+}
+
+function isValidCNPJ(value) {
+  const cnpj = normalizeCNPJ(value);
+  if (!/^[A-Z0-9]{12}\d{2}$/.test(cnpj)) return false;
+  if (/^([A-Z0-9])\1+$/.test(cnpj)) return false;
+  const weights = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const digit = (length) => {
+    const activeWeights = length === 12
+      ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+      : weights;
+    const sum = cnpj.slice(0, length).split('').reduce((total, char, index) =>
+      total + (char.charCodeAt(0) - 48) * activeWeights[index], 0);
+    const remainder = sum % 11;
+    return remainder < 2 ? 0 : 11 - remainder;
+  };
+  return digit(12) === Number(cnpj[12]) && digit(13) === Number(cnpj[13]);
+}
+
+function isStrongPassword(password) {
+  return password.length >= 12
+    && password.length <= 128
+    && /[a-z]/.test(password)
+    && /[A-Z]/.test(password)
+    && /\d/.test(password)
+    && /[^A-Za-z0-9]/.test(password);
+}
+
+function getClientKey(request) {
+  const forwarded = String(request.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
+  return forwarded || request.socket.remoteAddress || 'local';
+}
+
+function checkLoginLimit(request) {
+  const key = getClientKey(request);
+  const now = Date.now();
+  const record = loginAttempts.get(key);
+  if (!record || record.resetAt <= now) {
+    loginAttempts.set(key, { count: 0, resetAt: now + loginWindowMs });
+    return;
+  }
+  if (record.count >= loginMaxAttempts) {
+    throw new ApiError(429, 'too-many-login-attempts', 'Muitas tentativas de login. Aguarde 15 minutos.');
+  }
+}
+
+function recordLoginFailure(request) {
+  const key = getClientKey(request);
+  const now = Date.now();
+  const record = loginAttempts.get(key);
+  if (!record || record.resetAt <= now) {
+    loginAttempts.set(key, { count: 1, resetAt: now + loginWindowMs });
+  } else {
+    record.count += 1;
+  }
+}
+
+function clearLoginFailures(request) {
+  loginAttempts.delete(getClientKey(request));
+}
+
+function assertSafeMutation(request) {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return;
+  const origin = request.headers.origin;
+  if (!origin) return;
+  try {
+    const originHost = new URL(origin).hostname;
+    const requestHost = String(request.headers.host ?? '').split(':')[0];
+    if (originHost !== requestHost) {
+      throw new ApiError(403, 'cross-origin-blocked', 'A origem da solicitação não é autorizada.');
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(403, 'cross-origin-blocked', 'A origem da solicitação não é autorizada.');
+  }
 }
 
 function publicUser(user) {
@@ -188,20 +284,23 @@ async function createUser(body) {
   if (!name || !email || !password || !body.age || !body.cpf || !body.cnpj) {
     throw new ApiError(400, 'missing-fields', 'Preencha todos os campos para criar sua conta.');
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (name.length < 2 || name.length > 100) {
+    throw new ApiError(400, 'invalid-name', 'O nome deve ter entre 2 e 100 caracteres.');
+  }
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new ApiError(400, 'invalid-email', 'Informe um endereço de e-mail válido.');
   }
-  if (password.length < 6) {
-    throw new ApiError(400, 'weak-password', 'A senha deve ter pelo menos 6 caracteres.');
+  if (!isStrongPassword(password)) {
+    throw new ApiError(400, 'weak-password', 'Use 12 caracteres com maiúscula, minúscula, número e símbolo.');
   }
-  if (!Number.isInteger(age) || age < 1 || age > 120) {
-    throw new ApiError(400, 'invalid-age', 'Informe uma idade válida entre 1 e 120 anos.');
+  if (!Number.isInteger(age) || age < 18 || age > 120) {
+    throw new ApiError(400, 'invalid-age', 'Informe uma idade válida entre 18 e 120 anos.');
   }
-  if (!/^\d{11}$/.test(cpf)) {
-    throw new ApiError(400, 'invalid-cpf-format', 'Informe o CPF com 11 números.');
+  if (!isValidCPF(cpf)) {
+    throw new ApiError(400, 'invalid-cpf', 'Informe um CPF válido.');
   }
-  if (!/^[A-Z0-9]{12}\d{2}$/.test(cnpj)) {
-    throw new ApiError(400, 'invalid-cnpj-format', 'Informe o CNPJ no formato válido.');
+  if (!isValidCNPJ(cnpj)) {
+    throw new ApiError(400, 'invalid-cnpj', 'Informe um CNPJ válido.');
   }
   if (db.prepare('SELECT 1 FROM banned_companies WHERE cnpj = ?').get(cnpj)) {
     throw new ApiError(403, 'company-banned', 'Este CNPJ está bloqueado para novos cadastros.');
@@ -240,6 +339,8 @@ function normalizeAdminCNPJ(value) {
 }
 
 async function handleRequest(request, response) {
+  assertSafeMutation(request);
+  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
   const url = new URL(request.url, 'http://localhost');
   const path = url.pathname;
 
@@ -260,18 +361,23 @@ async function handleRequest(request, response) {
   }
 
   if (request.method === 'POST' && path === '/api/auth/login') {
+    checkLoginLimit(request);
     const body = await readJson(request);
     const email = normalizeEmail(body.email);
     const password = String(body.password ?? '');
     const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
 
     if (!user || !(await verifyPassword(password, user))) {
+      recordLoginFailure(request);
       throw new ApiError(401, 'invalid-credentials', 'E-mail ou senha incorretos.');
     }
     if (user.disabled) {
+      recordLoginFailure(request);
       throw new ApiError(403, 'account-disabled', 'Esta conta está desativada. Fale com a administração.');
     }
 
+    clearLoginFailures(request);
+    db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
     startSession(response, user.id);
     return sendJson(response, 200, { user: publicUser(user) });
   }

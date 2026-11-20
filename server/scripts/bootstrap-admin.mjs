@@ -14,8 +14,12 @@ if (!email || !password) {
 if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
   throw new Error('Informe um e-mail válido.');
 }
-if (password.length < 6) {
-  throw new Error('A senha deve ter pelo menos 6 caracteres.');
+if (password.length < 12 || password.length > 128
+  || !/[a-z]/.test(password)
+  || !/[A-Z]/.test(password)
+  || !/\d/.test(password)
+  || !/[^A-Za-z0-9]/.test(password)) {
+  throw new Error('Use 12 caracteres com maiúscula, minúscula, número e símbolo.');
 }
 
 const serverDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');

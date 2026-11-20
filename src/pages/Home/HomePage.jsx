@@ -410,7 +410,6 @@ export default function HomePage() {
 
           <NavActions>
             <NavGroup $open={menuOpen}>
-              <Secondary to="/portfolio" onClick={() => setMenuOpen(false)}>Portfólio</Secondary>
               <Primary to="/login" onClick={() => setMenuOpen(false)}>Login</Primary>
               <ThemeToggle />
               <LanguageSwitcher />
