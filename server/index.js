@@ -49,8 +49,56 @@ db.exec(`
     created_at TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS products (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'Geral',
+    price REAL NOT NULL DEFAULT 0,
+    stock INTEGER NOT NULL DEFAULT 0,
+    image TEXT NOT NULL DEFAULT '',
+    featured INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS customers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    phone TEXT NOT NULL DEFAULT '',
+    company TEXT NOT NULL DEFAULT '',
+    segment TEXT NOT NULL DEFAULT 'corporate',
+    total_spent REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS orders (
+    id TEXT PRIMARY KEY,
+    customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+    customer_name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'novo',
+    total REAL NOT NULL DEFAULT 0,
+    items TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS payroll (
+    id TEXT PRIMARY KEY,
+    employee TEXT NOT NULL,
+    role TEXT NOT NULL,
+    month TEXT NOT NULL,
+    base_salary REAL NOT NULL DEFAULT 0,
+    benefits REAL NOT NULL DEFAULT 0,
+    discounts REAL NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pendente',
+    last_updated TEXT NOT NULL
+  );
+
   CREATE INDEX IF NOT EXISTS users_cnpj_idx ON users(cnpj);
   CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id);
+  CREATE INDEX IF NOT EXISTS orders_customer_idx ON orders(customer_id);
 `);
 
 db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
@@ -180,10 +228,22 @@ function clearLoginFailures(request) {
   loginAttempts.delete(getClientKey(request));
 }
 
+// Origens permitidas em desenvolvimento (proxy do Vite)
+const DEV_ALLOWED_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+];
+
 function assertSafeMutation(request) {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return;
   const origin = request.headers.origin;
   if (!origin) return;
+
+  // Em desenvolvimento, permite origens do Vite dev server
+  if (process.env.NODE_ENV !== 'production' && DEV_ALLOWED_ORIGINS.includes(origin)) return;
+
   try {
     const originHost = new URL(origin).hostname;
     const requestHost = String(request.headers.host ?? '').split(':')[0];
@@ -205,6 +265,43 @@ function publicUser(user) {
     cpf: user.cpf,
     cnpj: user.cnpj,
     role: user.role,
+  };
+}
+
+// Serializa linha SQLite → objeto JS para cada entidade
+function serializeProduct(row) {
+  return {
+    id: row.id, name: row.name, category: row.category,
+    price: row.price, stock: row.stock, image: row.image,
+    featured: Boolean(row.featured),
+    createdAt: row.created_at, updatedAt: row.updated_at,
+  };
+}
+
+function serializeCustomer(row) {
+  return {
+    id: row.id, name: row.name, email: row.email,
+    phone: row.phone, company: row.company, segment: row.segment,
+    totalSpent: row.total_spent,
+    createdAt: row.created_at, updatedAt: row.updated_at,
+  };
+}
+
+function serializeOrder(row) {
+  return {
+    id: row.id, customerId: row.customer_id, customerName: row.customer_name,
+    status: row.status, total: row.total,
+    items: typeof row.items === 'string' ? JSON.parse(row.items) : (row.items ?? []),
+    createdAt: row.created_at, updatedAt: row.updated_at,
+  };
+}
+
+function serializePayroll(row) {
+  return {
+    id: row.id, employee: row.employee, role: row.role,
+    month: row.month, baseSalary: row.base_salary,
+    benefits: row.benefits, discounts: row.discounts,
+    status: row.status, lastUpdated: row.last_updated,
   };
 }
 
@@ -339,6 +436,22 @@ function normalizeAdminCNPJ(value) {
 }
 
 async function handleRequest(request, response) {
+  // CORS para o proxy do Vite em desenvolvimento
+  const origin = request.headers.origin ?? '';
+  if (process.env.NODE_ENV !== 'production' && DEV_ALLOWED_ORIGINS.includes(origin)) {
+    response.setHeader('Access-Control-Allow-Origin', origin);
+    response.setHeader('Access-Control-Allow-Credentials', 'true');
+    response.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  }
+
+  // Responde preflight OPTIONS imediatamente
+  if (request.method === 'OPTIONS') {
+    response.writeHead(204);
+    response.end();
+    return;
+  }
+
   assertSafeMutation(request);
   db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
   const url = new URL(request.url, 'http://localhost');
@@ -458,6 +571,228 @@ async function handleRequest(request, response) {
       }
       db.prepare('DELETE FROM users WHERE id = ?').run(userId);
       return sendJson(response, 200, { deleted: true });
+    }
+  }
+
+  // ─── Produtos ────────────────────────────────────────────────────────────
+  if (path === '/api/products') {
+    requireUser(request, response);
+
+    if (request.method === 'GET') {
+      const rows = db.prepare('SELECT * FROM products ORDER BY created_at DESC').all();
+      return sendJson(response, 200, { data: rows.map(serializeProduct) });
+    }
+
+    if (request.method === 'POST') {
+      const body = await readJson(request);
+      const id = randomUUID();
+      const now = new Date().toISOString();
+      db.prepare(`
+        INSERT INTO products (id, name, category, price, stock, image, featured, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        String(body.name ?? '').trim(),
+        String(body.category ?? 'Geral').trim(),
+        Number(body.price ?? 0),
+        Number(body.stock ?? 0),
+        String(body.image ?? ''),
+        body.featured ? 1 : 0,
+        now, now
+      );
+      return sendJson(response, 201, { data: serializeProduct(db.prepare('SELECT * FROM products WHERE id = ?').get(id)) });
+    }
+  }
+
+  const productById = path.match(/^\/api\/products\/([^/]+)$/);
+  if (productById) {
+    requireUser(request, response);
+    const id = decodeURIComponent(productById[1]);
+
+    if (request.method === 'PUT' || request.method === 'PATCH') {
+      const body = await readJson(request);
+      const now = new Date().toISOString();
+      db.prepare(`
+        UPDATE products SET name=?, category=?, price=?, stock=?, image=?, featured=?, updated_at=? WHERE id=?
+      `).run(
+        String(body.name ?? '').trim(),
+        String(body.category ?? 'Geral').trim(),
+        Number(body.price ?? 0),
+        Number(body.stock ?? 0),
+        String(body.image ?? ''),
+        body.featured ? 1 : 0,
+        now, id
+      );
+      return sendJson(response, 200, { data: serializeProduct(db.prepare('SELECT * FROM products WHERE id = ?').get(id)) });
+    }
+
+    if (request.method === 'DELETE') {
+      db.prepare('DELETE FROM products WHERE id = ?').run(id);
+      return sendJson(response, 200, { success: true });
+    }
+  }
+
+  // ─── Clientes ────────────────────────────────────────────────────────────
+  if (path === '/api/customers') {
+    requireUser(request, response);
+
+    if (request.method === 'GET') {
+      const rows = db.prepare('SELECT * FROM customers ORDER BY created_at DESC').all();
+      return sendJson(response, 200, { data: rows.map(serializeCustomer) });
+    }
+
+    if (request.method === 'POST') {
+      const body = await readJson(request);
+      const id = randomUUID();
+      const now = new Date().toISOString();
+      db.prepare(`
+        INSERT INTO customers (id, name, email, phone, company, segment, total_spent, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        String(body.name ?? '').trim(),
+        String(body.email ?? '').trim().toLowerCase(),
+        String(body.phone ?? ''),
+        String(body.company ?? ''),
+        String(body.segment ?? 'corporate'),
+        Number(body.totalSpent ?? 0),
+        now, now
+      );
+      return sendJson(response, 201, { data: serializeCustomer(db.prepare('SELECT * FROM customers WHERE id = ?').get(id)) });
+    }
+  }
+
+  const customerById = path.match(/^\/api\/customers\/([^/]+)$/);
+  if (customerById) {
+    requireUser(request, response);
+    const id = decodeURIComponent(customerById[1]);
+
+    if (request.method === 'PUT' || request.method === 'PATCH') {
+      const body = await readJson(request);
+      const now = new Date().toISOString();
+      db.prepare(`
+        UPDATE customers SET name=?, email=?, phone=?, company=?, segment=?, total_spent=?, updated_at=? WHERE id=?
+      `).run(
+        String(body.name ?? '').trim(),
+        String(body.email ?? '').trim().toLowerCase(),
+        String(body.phone ?? ''),
+        String(body.company ?? ''),
+        String(body.segment ?? 'corporate'),
+        Number(body.totalSpent ?? 0),
+        now, id
+      );
+      return sendJson(response, 200, { data: serializeCustomer(db.prepare('SELECT * FROM customers WHERE id = ?').get(id)) });
+    }
+
+    if (request.method === 'DELETE') {
+      db.prepare('DELETE FROM customers WHERE id = ?').run(id);
+      return sendJson(response, 200, { success: true });
+    }
+  }
+
+  // ─── Pedidos ─────────────────────────────────────────────────────────────
+  if (path === '/api/orders') {
+    requireUser(request, response);
+
+    if (request.method === 'GET') {
+      const rows = db.prepare('SELECT * FROM orders ORDER BY created_at DESC').all();
+      return sendJson(response, 200, { data: rows.map(serializeOrder) });
+    }
+
+    if (request.method === 'POST') {
+      const body = await readJson(request);
+      const id = randomUUID();
+      const now = new Date().toISOString();
+      db.prepare(`
+        INSERT INTO orders (id, customer_id, customer_name, status, total, items, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        String(body.customerId ?? ''),
+        String(body.customerName ?? ''),
+        String(body.status ?? 'novo'),
+        Number(body.total ?? 0),
+        JSON.stringify(body.items ?? []),
+        now, now
+      );
+      return sendJson(response, 201, { data: serializeOrder(db.prepare('SELECT * FROM orders WHERE id = ?').get(id)) });
+    }
+  }
+
+  const orderById = path.match(/^\/api\/orders\/([^/]+)$/);
+  if (orderById) {
+    requireUser(request, response);
+    const id = decodeURIComponent(orderById[1]);
+
+    if (request.method === 'PATCH') {
+      const body = await readJson(request);
+      db.prepare('UPDATE orders SET status=?, updated_at=? WHERE id=?')
+        .run(String(body.status ?? 'novo'), new Date().toISOString(), id);
+      return sendJson(response, 200, { data: serializeOrder(db.prepare('SELECT * FROM orders WHERE id = ?').get(id)) });
+    }
+
+    if (request.method === 'DELETE') {
+      db.prepare('DELETE FROM orders WHERE id = ?').run(id);
+      return sendJson(response, 200, { success: true });
+    }
+  }
+
+  // ─── Folha de Pagamento ───────────────────────────────────────────────────
+  if (path === '/api/payroll') {
+    requireUser(request, response);
+
+    if (request.method === 'GET') {
+      const rows = db.prepare('SELECT * FROM payroll ORDER BY last_updated DESC').all();
+      return sendJson(response, 200, { data: rows.map(serializePayroll) });
+    }
+
+    if (request.method === 'POST') {
+      const body = await readJson(request);
+      const id = randomUUID();
+      db.prepare(`
+        INSERT INTO payroll (id, employee, role, month, base_salary, benefits, discounts, status, last_updated)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        String(body.employee ?? '').trim(),
+        String(body.role ?? '').trim(),
+        String(body.month ?? ''),
+        Number(body.baseSalary ?? 0),
+        Number(body.benefits ?? 0),
+        Number(body.discounts ?? 0),
+        String(body.status ?? 'pendente'),
+        new Date().toISOString()
+      );
+      return sendJson(response, 201, { data: serializePayroll(db.prepare('SELECT * FROM payroll WHERE id = ?').get(id)) });
+    }
+  }
+
+  const payrollById = path.match(/^\/api\/payroll\/([^/]+)$/);
+  if (payrollById) {
+    requireUser(request, response);
+    const id = decodeURIComponent(payrollById[1]);
+
+    if (request.method === 'PATCH') {
+      const body = await readJson(request);
+      db.prepare(`
+        UPDATE payroll SET employee=?, role=?, month=?, base_salary=?, benefits=?, discounts=?, status=?, last_updated=? WHERE id=?
+      `).run(
+        String(body.employee ?? '').trim(),
+        String(body.role ?? '').trim(),
+        String(body.month ?? ''),
+        Number(body.baseSalary ?? 0),
+        Number(body.benefits ?? 0),
+        Number(body.discounts ?? 0),
+        String(body.status ?? 'pendente'),
+        new Date().toISOString(),
+        id
+      );
+      return sendJson(response, 200, { data: serializePayroll(db.prepare('SELECT * FROM payroll WHERE id = ?').get(id)) });
+    }
+
+    if (request.method === 'DELETE') {
+      db.prepare('DELETE FROM payroll WHERE id = ?').run(id);
+      return sendJson(response, 200, { success: true });
     }
   }
 

@@ -31,11 +31,16 @@
     "loginSubtitle": "Acesse sua plataforma FuturoVest",
     "errors": {
       "invalidEmail": "E-mail inválido",
-      "weakPassword": "Senha muito fraca (mínimo 6 caracteres)",
+      "weakPassword": "Use 12 caracteres com maiúscula, minúscula, número e símbolo",
       "passwordMismatch": "As senhas não coincidem",
       "userNotFound": "Usuário não encontrado",
-      "wrongPassword": "Senha incorreta",
-      "emailInUse": "E-mail já cadastrado"
+      "wrongPassword": "E-mail ou senha incorretos",
+      "emailInUse": "Este e-mail já possui uma conta",
+      "invalidCredentials": "E-mail ou senha incorretos",
+      "accountDisabled": "Esta conta está desativada. Fale com a administração",
+      "missingFields": "Preencha todos os campos para continuar",
+      "invalidAge": "Informe uma idade válida entre 18 e 120 anos",
+      "companyBanned": "Este CNPJ está bloqueado para novos cadastros"
     }
   },
   "dashboard": {

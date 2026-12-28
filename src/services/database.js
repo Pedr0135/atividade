@@ -1,153 +1,181 @@
-const LOCAL_CACHE_PREFIX = 'futurovest_db_cache';
+// ─── database.js — Camada de acesso a dados ───────────────────────────────────
+// Primário : API local SQLite (server/index.js) via fetch
+// Fallback : localStorage (offline / sem servidor)
+// Firebase : pronto para integração — veja seção FIREBASE FALLBACK ao final
+//
+// A UI nunca chama fetch diretamente — usa as funções exportadas aqui.
 
-function getStorage() {
-  if (typeof window === 'undefined') return null;
-  return window.localStorage;
-}
+const API_BASE = '/api';
+const CACHE_PREFIX = 'futurovest_db_cache';
 
-function getCacheKey(tableName) {
-  return `${LOCAL_CACHE_PREFIX}:${tableName}`;
-}
+// ─── localStorage helpers ─────────────────────────────────────────────────────
 
-function readLocalCache(tableName) {
-  const storage = getStorage();
-  if (!storage) return [];
-
+function readCache(table) {
   try {
-    const raw = storage.getItem(getCacheKey(tableName));
+    const raw = localStorage.getItem(`${CACHE_PREFIX}:${table}`);
     return raw ? JSON.parse(raw) : [];
-  } catch (error) {
-    console.warn(`[database] Falha ao ler cache local da tabela "${tableName}"`, error);
+  } catch {
     return [];
   }
 }
 
-function writeLocalCache(tableName, rows) {
-  const storage = getStorage();
-  if (!storage) return;
-
+function writeCache(table, rows) {
   try {
-    storage.setItem(getCacheKey(tableName), JSON.stringify(rows));
-  } catch (error) {
-    console.warn(`[database] Falha ao salvar cache local da tabela "${tableName}"`, error);
+    localStorage.setItem(`${CACHE_PREFIX}:${table}`, JSON.stringify(rows));
+  } catch {
+    // quota excedida — ignora silenciosamente
   }
 }
 
-function buildLocalRecord(record) {
-  return {
-    ...record,
-    id: record?.id ?? `local_${Date.now()}_${Math.random().toString(16).slice(2)}`,
-    updatedAt: record?.updatedAt ?? new Date().toISOString(),
-  };
-}
+// ─── HTTP helper ──────────────────────────────────────────────────────────────
 
-export async function getSupabaseClient() {
-  const url = import.meta.env.VITE_SUPABASE_URL;
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+async function apiRequest(method, path, body) {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method,
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
 
-  if (!url || !anonKey) {
-    return null;
+  const payload = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const err = new Error(payload.message || 'Erro na requisição.');
+    err.code = payload.error || 'api-error';
+    err.status = response.status;
+    throw err;
   }
 
+  return payload;
+}
+
+// Verifica se a API local está disponível
+async function isApiAvailable() {
   try {
-    const { createClient } = await import('@supabase/supabase-js');
-    return createClient(url, anonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-      },
-    });
-  } catch (error) {
-    console.warn('[database] Supabase não está instalado ou não pode ser inicializado.', error);
-    return null;
+    const res = await fetch(`${API_BASE}/health`, { credentials: 'include' });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 
-export async function listRecords(tableName, options = {}) {
-  const client = await getSupabaseClient();
+// ─── CRUD genérico ────────────────────────────────────────────────────────────
 
-  if (client) {
-    const { data, error } = await client.from(tableName).select('*');
-
-    if (error) {
-      console.warn(`[database] Erro ao listar "${tableName}" no Supabase:`, error.message);
-      return { data: options.defaultValue ?? readLocalCache(tableName) };
-    }
-
-    const rows = data ?? [];
-    writeLocalCache(tableName, rows);
+/**
+ * Lista todos os registros de uma tabela
+ * Tenta a API local primeiro; cai para localStorage se offline
+ */
+export async function listRecords(table, options = {}) {
+  try {
+    const payload = await apiRequest('GET', `/${table}`);
+    const rows = payload.data ?? payload[table] ?? [];
+    writeCache(table, rows);
     return { data: rows };
-  }
-
-  const cached = readLocalCache(tableName);
-  return { data: cached.length > 0 ? cached : (options.defaultValue ?? []) };
-}
-
-export async function saveRecord(tableName, record, options = {}) {
-  const client = await getSupabaseClient();
-  const payload = buildLocalRecord(record);
-
-  if (client) {
-    const isUpdate = Boolean(record?.id || options.id);
-    const query = client.from(tableName);
-    const { data, error } = isUpdate
-      ? await query.upsert([{ ...payload, id: record?.id ?? options.id }]).select()
-      : await query.insert([payload]).select();
-
-    if (error) {
-      console.warn(`[database] Falha ao salvar "${tableName}" no Supabase:`, error.message);
-      return { data: payload };
+  } catch (err) {
+    // API indisponível — usa cache local
+    if (err.status === undefined) {
+      const cached = readCache(table);
+      return { data: cached.length > 0 ? cached : (options.defaultValue ?? []) };
     }
-
-    const nextRow = data?.[0] ?? payload;
-    writeLocalCache(tableName, [...readLocalCache(tableName).filter(item => item.id !== nextRow.id), nextRow]);
-    return { data: nextRow };
+    return { data: options.defaultValue ?? [], error: err.message };
   }
-
-  const localRows = readLocalCache(tableName);
-  const index = localRows.findIndex(item => item.id === payload.id);
-  const nextRows = index >= 0
-    ? localRows.map(item => (item.id === payload.id ? payload : item))
-    : [...localRows, payload];
-
-  writeLocalCache(tableName, nextRows);
-  return { data: payload };
 }
 
-export async function updateRecord(tableName, id, changes) {
-  const current = readLocalCache(tableName);
-  const nextRecord = { ...current.find(item => item.id === id), ...changes, id, updatedAt: new Date().toISOString() };
+/**
+ * Salva (cria ou atualiza) um registro
+ */
+export async function saveRecord(table, record, options = {}) {
+  const isUpdate = Boolean(record?.id || options.id);
+  const id = record?.id || options.id;
 
-  return saveRecord(tableName, nextRecord, { id });
-}
+  try {
+    const payload = isUpdate
+      ? await apiRequest('PUT', `/${table}/${id}`, record)
+      : await apiRequest('POST', `/${table}`, record);
 
-export async function deleteRecord(tableName, id) {
-  const client = await getSupabaseClient();
+    const saved = payload.data ?? payload;
 
-  if (client) {
-    const { error } = await client.from(tableName).delete().eq('id', id);
-    if (error) {
-      console.warn(`[database] Falha ao excluir "${tableName}" no Supabase:`, error.message);
-      return { success: false };
+    // Atualiza cache local
+    const cached = readCache(table);
+    const next = isUpdate
+      ? cached.map((item) => (item.id === id ? saved : item))
+      : [saved, ...cached];
+    writeCache(table, next);
+
+    return { data: saved };
+  } catch (err) {
+    // Fallback localStorage
+    if (err.status === undefined) {
+      const localRecord = {
+        ...record,
+        id: id || `local_${Date.now()}_${Math.random().toString(16).slice(2)}`,
+        updatedAt: new Date().toISOString(),
+      };
+      const cached = readCache(table);
+      const next = isUpdate
+        ? cached.map((item) => (item.id === id ? localRecord : item))
+        : [localRecord, ...cached];
+      writeCache(table, next);
+      return { data: localRecord };
     }
+    return { data: null, error: err.message };
+  }
+}
+
+/**
+ * Atualiza campos específicos de um registro existente
+ */
+export async function updateRecord(table, id, changes) {
+  try {
+    const payload = await apiRequest('PATCH', `/${table}/${id}`, changes);
+    const updated = payload.data ?? payload;
+
+    const cached = readCache(table);
+    writeCache(table, cached.map((item) => (item.id === id ? { ...item, ...updated } : item)));
+
+    return { data: updated };
+  } catch (err) {
+    if (err.status === undefined) {
+      const cached = readCache(table);
+      const current = cached.find((item) => item.id === id) ?? {};
+      const updated = { ...current, ...changes, id, updatedAt: new Date().toISOString() };
+      writeCache(table, cached.map((item) => (item.id === id ? updated : item)));
+      return { data: updated };
+    }
+    return { data: null, error: err.message };
+  }
+}
+
+/**
+ * Remove um registro por ID
+ */
+export async function deleteRecord(table, id) {
+  try {
+    await apiRequest('DELETE', `/${table}/${id}`);
+    writeCache(table, readCache(table).filter((item) => item.id !== id));
     return { success: true };
+  } catch (err) {
+    if (err.status === undefined) {
+      writeCache(table, readCache(table).filter((item) => item.id !== id));
+      return { success: true };
+    }
+    return { success: false, error: err.message };
   }
-
-  const rows = readLocalCache(tableName).filter(item => item.id !== id);
-  writeLocalCache(tableName, rows);
-  return { success: true };
 }
 
-export function syncLocalCollection(tableName, rows) {
-  writeLocalCache(tableName, Array.isArray(rows) ? rows : []);
+/**
+ * Sobrescreve o cache local de uma tabela (útil para seed inicial)
+ */
+export function syncLocalCollection(table, rows) {
+  writeCache(table, Array.isArray(rows) ? rows : []);
   return rows;
 }
 
-export default {
-  getSupabaseClient,
-  listRecords,
-  saveRecord,
-  updateRecord,
-  deleteRecord,
-  syncLocalCollection,
-};
+// ─── FIREBASE FALLBACK ────────────────────────────────────────────────────────
+// Para ativar o Firebase como fallback em produção:
+// 1. Importe getFirestore, collection, getDocs, addDoc, etc. de 'firebase/firestore'
+// 2. Importe { db } de '../services/firebase' (já existe em firebase/legacy/)
+// 3. Substitua o bloco `catch (err) { if (err.status === undefined)` por chamadas Firestore
+// O contrato de retorno { data } / { error } permanece idêntico — a UI não muda.
+
+export default { listRecords, saveRecord, updateRecord, deleteRecord, syncLocalCollection, isApiAvailable };

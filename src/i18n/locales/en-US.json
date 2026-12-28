@@ -31,11 +31,16 @@
     "loginSubtitle": "Access your FuturoVest platform",
     "errors": {
       "invalidEmail": "Invalid email",
-      "weakPassword": "Password too weak (minimum 6 characters)",
+      "weakPassword": "Use 12 characters with uppercase, lowercase, number and symbol",
       "passwordMismatch": "Passwords do not match",
       "userNotFound": "User not found",
-      "wrongPassword": "Wrong password",
-      "emailInUse": "Email already in use"
+      "wrongPassword": "Invalid email or password",
+      "emailInUse": "This email already has an account",
+      "invalidCredentials": "Invalid email or password",
+      "accountDisabled": "This account is disabled. Contact administration",
+      "missingFields": "Please fill in all fields to continue",
+      "invalidAge": "Enter a valid age between 18 and 120",
+      "companyBanned": "This company is blocked from new registrations"
     }
   },
   "dashboard": {
