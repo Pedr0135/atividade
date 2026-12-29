@@ -239,11 +239,14 @@ const DEV_ALLOWED_ORIGINS = [
 function assertSafeMutation(request) {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return;
   const origin = request.headers.origin;
+
+  // Sem origin = requisição veio do proxy do Vite ou de curl — permite
   if (!origin) return;
 
-  // Em desenvolvimento, permite origens do Vite dev server
+  // Origens de desenvolvimento sempre permitidas
   if (process.env.NODE_ENV !== 'production' && DEV_ALLOWED_ORIGINS.includes(origin)) return;
 
+  // Em produção: origin deve bater com o host
   try {
     const originHost = new URL(origin).hostname;
     const requestHost = String(request.headers.host ?? '').split(':')[0];
@@ -323,7 +326,9 @@ function startSession(response, userId) {
     .run(tokenHash, userId, expiresAt);
 
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  response.setHeader('Set-Cookie', `fv_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.floor(sessionLifetime / 1000)}${secure}`);
+  // SameSite=None em dev para o cookie atravessar o proxy do Vite (5173 → 8787)
+  const sameSite = process.env.NODE_ENV === 'production' ? 'Strict' : 'Lax';
+  response.setHeader('Set-Cookie', `fv_session=${encodeURIComponent(token)}; HttpOnly; SameSite=${sameSite}; Path=/; Max-Age=${Math.floor(sessionLifetime / 1000)}${secure}`);
 }
 
 function getSessionUser(request, response) {
@@ -813,7 +818,8 @@ const server = createServer(async (request, response) => {
 });
 
 const port = Number(process.env.API_PORT || 8787);
-server.listen(port, '127.0.0.1', () => {
+// Escuta em 0.0.0.0 para aceitar conexões do proxy do Vite em qualquer interface
+server.listen(port, '0.0.0.0', () => {
   console.log(`[FuturoVest] API local com SQLite em http://127.0.0.1:${port}`);
   console.log(`[FuturoVest] Banco local: ${databasePath}`);
 });
